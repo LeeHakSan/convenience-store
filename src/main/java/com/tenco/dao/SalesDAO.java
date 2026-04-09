@@ -72,7 +72,7 @@ public class SalesDAO {
                     SUM(quantity * unit_price) AS total_price
                 FROM sales s
                 JOIN product p ON s.product_id = p.id
-                WHERE DATE(sold_at) = CURDATE()
+                WHERE DATE(s.sold_at) = CURDATE()
                 GROUP BY product_id;
                 """;
 
