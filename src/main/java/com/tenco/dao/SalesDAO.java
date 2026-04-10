@@ -11,55 +11,46 @@ import java.util.List;
 
 public class SalesDAO {
 
-    // 판매 처리
     public boolean processSale(Product product, int quantity) throws SQLException {
+        String insertSql = "INSERT INTO sales (product_id, quantity, unit_price, sold_at) VALUES (?, ?, ?, ?)";
+        String updateSql = "UPDATE product SET stock = stock - ? WHERE barcode = ? AND stock >= ?";
 
-        Connection conn = null;
+        // Connection도 try-with-resources에 넣으면 마지막에 자동으로 닫힙니다.
+        try (Connection conn = DBConnectionManager.getConnection()) {
+            try {
+                conn.setAutoCommit(false); // 트랜잭션 시작
 
-        try {
-            conn = DBConnectionManager.getConnection();
-            conn.setAutoCommit(false); // 트랜잭션 시작
-
-            // sales 테이블 판매기록 추가
-            String insertSql = """
-                    INSERT INTO sales (product_id, quantity, unit_price, sold_at) VALUES
-                    (?, ?, ?, ?);
-                    """;
-            try (PreparedStatement pstmt = conn.prepareStatement(insertSql)) {
-                pstmt.setInt(1, product.getId());
-                pstmt.setInt(2, quantity);
-                pstmt.setBigDecimal(3, product.getPrice());
-                pstmt.setTimestamp(4, Timestamp.valueOf(LocalDateTime.now()));
-                pstmt.executeUpdate();
-            }
-
-            String updateSql = """
-                    UPDATE product SET stock = stock - ? WHERE barcode = ?
-                    """;
-            if (product.getStock() < quantity) {
-                throw new SQLException("재고가 부족합니다.");
-            } else {
+                // 1. 재고 차감 (DB에서 직접 계산 및 검증)
                 try (PreparedStatement pstmt = conn.prepareStatement(updateSql)) {
                     pstmt.setInt(1, quantity);
                     pstmt.setString(2, product.getBarcode());
+                    pstmt.setInt(3, quantity);
+
+                    int rows = pstmt.executeUpdate();
+                    if (rows == 0) {
+                        // 영향을 받은 행이 0개라면 재고가 부족하거나 바코드가 틀린 것임
+                        throw new SQLException("재고가 부족하여 판매할 수 없습니다.");
+                    }
+                }
+
+                // 2. 판매 기록 추가
+                try (PreparedStatement pstmt = conn.prepareStatement(insertSql)) {
+                    pstmt.setInt(1, product.getId());
+                    pstmt.setInt(2, quantity);
+                    pstmt.setBigDecimal(3, product.getPrice());
+                    pstmt.setTimestamp(4, Timestamp.valueOf(LocalDateTime.now()));
                     pstmt.executeUpdate();
                 }
-            }
 
-            conn.commit();
-            return true;
+                conn.commit(); // 모든 작업 성공 시 확정
+                return true;
 
-        } catch (SQLException e) {
-            if (conn != null) {
-                conn.rollback();
-            }
-        } finally {
-            if (conn != null) {
-                conn.setAutoCommit(true);
-                conn.close();
+            } catch (SQLException e) {
+                conn.rollback(); // 하나라도 실패 시 전체 취소
+                System.err.println("판매 처리 중 오류 발생: " + e.getMessage());
+                throw e; // 서비스 레이어에서 알 수 있게 예외를 다시 던짐
             }
         }
-        return false;
     }
 
     // 오늘 매출 집계

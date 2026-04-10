@@ -38,9 +38,9 @@ public class ProductDAO {
                         SELECT * FROM product where barcode = ?
                 """;
         try (Connection conn = DBConnectionManager.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql);
-             ResultSet rs = pstmt.executeQuery()) {
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, barcode);
+            ResultSet rs = pstmt.executeQuery();
             if (!rs.next()) {
                 throw new SQLException("바코드를 정확히 입력해주세요!");
             }
@@ -141,7 +141,7 @@ public class ProductDAO {
     private Product mapToProduct(ResultSet rs) throws SQLException {
         return Product.builder()
                 .id(rs.getInt("id"))
-                .barcode(rs.getString("name"))
+                .barcode(rs.getString("barcode"))
                 .name(rs.getString("name"))
                 .category(rs.getString("category"))
                 .price(rs.getBigDecimal("price"))
